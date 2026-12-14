@@ -1,0 +1,15 @@
+# Android / Gradle build artifacts & local SDK config
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/www/
+*.apk
+*.aab
+
+# Node / IDE / OS
+node_modules/
+.DS_Store
+*.log
+.idea/
+.vscode/

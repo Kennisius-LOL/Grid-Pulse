@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GRID-PULSE v1.0 // Data Grid &amp; Profiler Workbench</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Telemetry & Action Bar -->
+    <header class="topbar" role="banner">
+      <div class="topbar-brand">
+        <span class="brand-mark" aria-hidden="true">■</span>
+        <span class="brand-title">GRID-PULSE</span>
+        <span class="brand-version">v1.0</span>
+        <span class="divider-v" aria-hidden="true"></span>
+        <span id="file-badge" class="file-badge">NO DATASET LOADED</span>
+        <span id="hash-badge" class="hash-badge" title="SHA-256 Workspace Key"></span>
+      </div>
+
+      <div class="topbar-actions">
+        <input id="file-input" type="file" accept=".csv,.tsv,.tab,.json,.jsonl,.ndjson,.xlsx" hidden>
+        <button id="btn-open" class="btn" type="button" title="Open local file (Ctrl/Cmd + O)">
+          OPEN <kbd>^O</kbd>
+        </button>
+        <button id="btn-paste" class="btn" type="button" title="Paste raw CSV/TSV/JSON (Ctrl/Cmd + V)">
+          PASTE
+        </button>
+        <button id="btn-sample" class="btn" type="button" title="Load Q4 2026 Ledger (2,500 rows)">
+          SAMPLE 2.5K
+        </button>
+        <button id="btn-bench" class="btn" type="button" title="Load 250,000-row Stress Benchmark">
+          BENCH 250K
+        </button>
+        <span class="divider-v" aria-hidden="true"></span>
+        <button id="btn-restore-cols" class="btn hidden" type="button" title="Restore hidden columns (Shift + X)">
+          RESTORE COLS <kbd>⇧X</kbd>
+        </button>
+        <button id="btn-pivot" class="btn" type="button" aria-pressed="false" title="Toggle Group-By / Pivot Panel">
+          PIVOT
+        </button>
+        <button id="btn-profiler" class="btn" type="button" aria-pressed="false" title="Toggle Column Profiler Drawer (p)">
+          PROFILER <kbd>p</kbd>
+        </button>
+        <button id="btn-export" class="btn btn-accent" type="button" title="Export Dataset (Ctrl/Cmd + E)">
+          EXPORT <kbd>^E</kbd>
+        </button>
+        <button id="btn-help" class="btn btn-icon" type="button" title="Keybind Cheat-Sheet (?)" aria-label="Keybind Cheat-Sheet">
+          ?
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter Expression Bar -->
+    <section class="filter-bar" aria-label="Filter Expression Bar">
+      <div class="filter-prompt">
+        <span class="filter-sigil" aria-hidden="true">/</span>
+        <label for="filter-input" class="sr-only">Filter Expression</label>
+        <input
+          id="filter-input"
+          class="filter-input"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder='Filter AST: e.g. status == "PAID" && total >= 150000  |  invoice_id REGEX /^INV-2026/  |  notes IS NULL'
+        >
+        <span id="filter-status" class="filter-status" aria-live="polite"></span>
+      </div>
+      <div class="filter-controls">
+        <select id="preset-select" class="select-brutal" aria-label="Saved Filter Presets">
+          <option value="">PRESETS (0)</option>
+        </select>
+        <button id="btn-save-preset" class="btn btn-sm" type="button" title="Save current filter to workspace">
+          SAVE
+        </button>
+        <button id="btn-clear-filter" class="btn btn-sm" type="button" title="Clear filter expression">
+          CLEAR
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Split Workspace -->
+    <main class="workspace-main">
+      <div class="grid-column-area">
+        <!-- Empty / Welcome Dropzone -->
+        <div id="empty-state" class="empty-state">
+          <div class="empty-panel">
+            <div class="empty-kicker">CLIENT-SIDE DATA ENGINE // ZERO BACKEND // 250K VIRTUALIZED</div>
+            <h1 class="empty-headline">DROP .CSV .TSV .JSON OR .XLSX</h1>
+            <p class="empty-sub">
+              Streaming parser, typed column store (<code class="inline-code">INT / FLOAT / BOOLEAN / ISO_DATE / STRING</code>),
+              safe AST filter engine, inline editing, SVG column profiler, and native OOXML export.
+            </p>
+            <div class="empty-actions">
+              <button id="empty-open" class="btn btn-accent" type="button">SELECT FILE <kbd>^O</kbd></button>
+              <button id="empty-sample" class="btn" type="button">LOAD Q4 LEDGER (2,500 ROWS)</button>
+              <button id="empty-bench" class="btn" type="button">LOAD 250,000-ROW BENCHMARK</button>
+              <button id="empty-paste" class="btn" type="button">PASTE RAW TEXT <kbd>^V</kbd></button>
+            </div>
+            <div id="recent-files-section" class="recent-files hidden">
+              <div class="recent-header">RECENT WORKSPACE FILES (VIEW STATE PERSISTED BY SHA-256)</div>
+              <ul id="recent-files-list" class="recent-list"></ul>
+            </div>
+          </div>
+        </div>
+
+        <!-- Virtualized Grid Container -->
+        <div id="grid-viewport" class="grid-viewport hidden" tabindex="0" role="grid" aria-label="Data Grid">
+          <div id="grid-scroll-canvas" class="grid-scroll-canvas">
+            <div id="grid-header" class="grid-header" role="rowgroup"></div>
+            <div id="grid-body" class="grid-body" role="rowgroup"></div>
+          </div>
+        </div>
+
+        <!-- Bottom Split Pivot / Group-By Panel -->
+        <section id="pivot-panel" class="pivot-panel hidden" aria-label="Quick Group-By and Pivot">
+          <div class="panel-header">
+            <div class="panel-title">QUICK GROUP-BY // PIVOT AGGREGATION</div>
+            <div class="pivot-controls">
+              <label class="ctrl-label">
+                GROUP 1
+                <select id="pivot-group-1" class="select-brutal"></select>
+              </label>
+              <label class="ctrl-label">
+                GROUP 2
+                <select id="pivot-group-2" class="select-brutal"></select>
+              </label>
+              <label class="ctrl-label">
+                MEASURE
+                <select id="pivot-value-col" class="select-brutal"></select>
+              </label>
+              <span id="pivot-meta" class="panel-meta"></span>
+              <button id="btn-pivot-export" class="btn btn-sm" type="button">EXPORT CSV</button>
+              <button id="btn-pivot-close" class="btn btn-sm" type="button" aria-label="Close Pivot Panel">✕</button>
+            </div>
+          </div>
+          <div id="pivot-table-wrap" class="pivot-table-wrap"></div>
+        </section>
+      </div>
+
+      <!-- Right Column Profiler Drawer -->
+      <aside id="profiler-drawer" class="profiler-drawer hidden" aria-label="Column Profiler Drawer">
+        <div class="panel-header">
+          <div>
+            <div class="panel-kicker">COLUMN PROFILER</div>
+            <div id="profiler-col-name" class="panel-title">—</div>
+          </div>
+          <button id="btn-profiler-close" class="btn btn-sm" type="button" aria-label="Close Profiler">✕</button>
+        </div>
+        <div id="profiler-content" class="profiler-content"></div>
+      </aside>
+    </main>
+
+    <!-- Bottom Status Telemetry Bar -->
+    <footer class="statusbar" role="contentinfo">
+      <div class="status-group">
+        <span id="status-rows" class="status-item">ROWS: 0 / 0</span>
+        <span id="status-selected" class="status-item">SEL: 0</span>
+        <span id="status-cursor" class="status-item">CELL: —</span>
+        <span id="status-sort" class="status-item">SORT: NONE</span>
+      </div>
+      <div class="status-group">
+        <span id="status-errors" class="status-item status-error hidden">CAST ERR: 0</span>
+        <span id="status-timing" class="status-item">ENGINE: IDLE</span>
+        <span id="status-storage" class="status-item">LOCALSTORAGE: READY</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Global Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+    <div class="drop-overlay-box">
+      <div class="drop-overlay-title">RELEASE TO INGEST DATASET</div>
+      <div class="drop-overlay-sub">.CSV // .TSV // .JSON // .XLSX</div>
+    </div>
+  </div>
+
+  <!-- Inline Type Cast / Column Actions Popover -->
+  <div id="col-popover" class="col-popover hidden" role="dialog" aria-label="Column Schema and Actions">
+    <div class="popover-header">
+      <span id="popover-col-title" class="popover-title">COLUMN</span>
+      <button id="popover-close" class="btn btn-sm" type="button">✕</button>
+    </div>
+    <div class="popover-section">
+      <div class="popover-label">CAST COLUMN TYPE</div>
+      <div id="popover-type-list" class="type-btn-grid"></div>
+    </div>
+    <div class="popover-section popover-actions">
+      <button id="popover-pin" class="btn btn-sm" type="button">TOGGLE PIN LEFT</button>
+      <button id="popover-profile" class="btn btn-sm" type="button">OPEN PROFILER <kbd>p</kbd></button>
+      <button id="popover-hide" class="btn btn-sm" type="button">HIDE COLUMN <kbd>x</kbd></button>
+    </div>
+  </div>
+
+  <!-- Export Modal (Ctrl/Cmd + E) -->
+  <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h2 id="export-modal-title" class="modal-title">EXPORT DATASET // ZERO-DEPENDENCY</h2>
+        <button class="btn btn-sm modal-close" data-close-modal="export-modal" type="button">ESC</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label" for="export-filename">FILE NAME</label>
+          <input id="export-filename" class="input-brutal" type="text" value="gridpulse_export">
+        </div>
+        <div class="form-group">
+          <span class="form-label">FORMAT</span>
+          <div class="radio-row">
+            <label class="radio-box"><input type="radio" name="export-format" value="xlsx" checked> .XLSX (OOXML)</label>
+            <label class="radio-box"><input type="radio" name="export-format" value="csv"> .CSV (RFC 4180)</label>
+            <label class="radio-box"><input type="radio" name="export-format" value="json"> .JSON</label>
+          </div>
+        </div>
+        <div class="form-group">
+          <span class="form-label">ROW SCOPE</span>
+          <div class="radio-row">
+            <label class="radio-box"><input type="radio" name="export-scope" value="filtered" checked> <span id="export-filtered-label">FILTERED VIEW</span></label>
+            <label class="radio-box"><input type="radio" name="export-scope" value="full"> <span id="export-full-label">FULL DATASET</span></label>
+          </div>
+        </div>
+        <div class="form-group">
+          <span class="form-label">COLUMNS</span>
+          <div class="radio-row">
+            <label class="radio-box"><input type="radio" name="export-cols" value="visible" checked> VISIBLE COLUMNS ONLY</label>
+            <label class="radio-box"><input type="radio" name="export-cols" value="all"> ALL COLUMNS</label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="export-modal" type="button">CANCEL</button>
+        <button id="btn-confirm-export" class="btn btn-accent" type="button">DOWNLOAD FILE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Paste Raw Data Modal -->
+  <div id="paste-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="paste-modal-title">
+    <div class="modal-panel modal-lg">
+      <div class="modal-header">
+        <h2 id="paste-modal-title" class="modal-title">PASTE RAW CSV / TSV / JSON</h2>
+        <button class="btn btn-sm modal-close" data-close-modal="paste-modal" type="button">ESC</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="paste-textarea" class="textarea-brutal" rows="12" placeholder="Paste CSV, TSV, JSON array, or NDJSON here..."></textarea>
+      </div>
+      <div class="modal-footer">
+        <button class="btn" data-close-modal="paste-modal" type="button">CANCEL</button>
+        <button id="btn-confirm-paste" class="btn btn-accent" type="button">INGEST DATA</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keybind Cheat-Sheet Overlay (?) -->
+  <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="modal-panel modal-lg">
+      <div class="modal-header">
+        <h2 id="help-modal-title" class="modal-title">KEYBIND MATRIX // GRID-PULSE v1.0</h2>
+        <button class="btn btn-sm modal-close" data-close-modal="help-modal" type="button">ESC</button>
+      </div>
+      <div class="modal-body">
+        <div class="keybind-grid">
+          <div class="kb-row"><kbd>Ctrl/Cmd + O</kbd><span>Open local file (.csv, .tsv, .json, .xlsx)</span></div>
+          <div class="kb-row"><kbd>Ctrl/Cmd + V</kbd><span>Ingest raw clipboard text when not editing</span></div>
+          <div class="kb-row"><kbd>h / j / k / l</kbd><span>Move active cell cursor (or Arrow keys)</span></div>
+          <div class="kb-row"><kbd>g g / G</kbd><span>Jump to first row / last row</span></div>
+          <div class="kb-row"><kbd>Space</kbd><span>Toggle row selection</span></div>
+          <div class="kb-row"><kbd>/</kbd><span>Focus Filter Expression Bar</span></div>
+          <div class="kb-row"><kbd>p</kbd><span>Toggle Column Profiler Drawer for active column</span></div>
+          <div class="kb-row"><kbd>s</kbd><span>Cycle sort (ASC → DESC → NONE) on active column</span></div>
+          <div class="kb-row"><kbd>Shift + Click</kbd><span>Append secondary sort key on header</span></div>
+          <div class="kb-row"><kbd>x / Shift + X</kbd><span>Hide active column / Restore all hidden columns</span></div>
+          <div class="kb-row"><kbd>Enter / Esc</kbd><span>Edit active cell inline / Cancel edit</span></div>
+          <div class="kb-row"><kbd>Ctrl/Cmd + Z</kbd><span>Undo last cell edit or column transformation</span></div>
+          <div class="kb-row"><kbd>Ctrl/Cmd + E</kbd><span>Open Export Modal (.xlsx / .csv / .json)</span></div>
+          <div class="kb-row"><kbd>?</kbd><span>Toggle this Keybind Cheat-Sheet Overlay</span></div>
+        </div>
+        <div class="filter-syntax-help">
+          <div class="popover-label">FILTER AST EXAMPLES (NO EVAL)</div>
+          <code>amount &gt; 50000 &amp;&amp; status != "VOID"</code><br>
+          <code>invoice_id REGEX /^INV-2026/ AND tax_exempt == false</code><br>
+          <code>client_name CONTAINS "Kuroda" OR notes IS NULL</code>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
