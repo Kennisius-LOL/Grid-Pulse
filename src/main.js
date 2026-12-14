@@ -45,48 +45,37 @@ const statusErrors = document.getElementById('status-errors');
 const statusTiming = document.getElementById('status-timing');
 const statusStorage = document.getElementById('status-storage');
 
-async function ingestText(text, fileName) {
+async function ingestInput(input, fileName) {
   const t0 = performance.now();
-  const parsed = await parseDatasetInput(text, fileName);
-  const hash = await sha256Hex(text);
+  const payload = input instanceof File ? new Uint8Array(await input.arrayBuffer()) : input;
+  const [hash, parsed] = await Promise.all([
+    sha256Hex(payload),
+    parseDatasetInput(payload, fileName),
+  ]);
   app.loadDataset({
     headers: parsed.headers,
     rows: parsed.rows,
     fileName,
     fileHash: hash,
     format: parsed.format,
-    rawTextForSnapshot: text,
+    snapshotPayload: parsed.format === 'xlsx' ? null : payload,
   });
   statusTiming.textContent = `INGEST: ${(performance.now() - t0).toFixed(1)}ms`;
   gridViewport.focus({ preventScroll: true });
 }
 
-async function ingestFile(file) {
-  const t0 = performance.now();
-  const buffer = await file.arrayBuffer();
-  const bytes = new Uint8Array(buffer);
-  const hash = await sha256Hex(bytes);
-  const parsed = await parseDatasetInput(bytes, file.name);
-  const isText = parsed.format !== 'xlsx';
-  const rawTextForSnapshot = isText && bytes.length < 480 * 1024
-    ? new TextDecoder('utf-8').decode(bytes)
-    : null;
-
-  app.loadDataset({
-    headers: parsed.headers,
-    rows: parsed.rows,
-    fileName: file.name,
-    fileHash: hash,
-    format: parsed.format,
-    rawTextForSnapshot,
-  });
-  statusTiming.textContent = `INGEST: ${(performance.now() - t0).toFixed(1)}ms`;
-  gridViewport.focus({ preventScroll: true });
+function base64ToBytes(base64Data) {
+  const binary = atob(base64Data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
 
 async function loadSampleLedger() {
   const csv = generateLedgerSampleCsv(2500);
-  await ingestText(csv, 'ledger_q4_2026.csv');
+  await ingestInput(csv, 'ledger_q4_2026.csv');
 }
 
 async function loadBenchmark250k() {
@@ -99,13 +88,13 @@ async function loadBenchmark250k() {
     fileName: data.fileName,
     fileHash: hash,
     format: data.format,
-    rawTextForSnapshot: null,
+    snapshotPayload: null,
   });
   statusTiming.textContent = `GEN 250K: ${(performance.now() - t0).toFixed(1)}ms`;
   gridViewport.focus({ preventScroll: true });
 }
 
-const modals = createModalsController(app, { onIngestText: ingestText });
+const modals = createModalsController(app, { onIngestText: ingestInput });
 
 const grid = createGridController(app, {
   viewportEl: gridViewport,
@@ -168,7 +157,7 @@ function renderRecentFiles() {
       <span class="recent-meta">${item.rowCount.toLocaleString('en-US')}×${item.colCount} // ${item.hash.slice(0, 8)} ${snap ? '[CACHED]' : '[VIEW ONLY]'}</span>
     `;
     if (snap) {
-      li.addEventListener('click', () => ingestText(snap.text, snap.fileName));
+      li.addEventListener('click', () => ingestInput(snap.text, snap.fileName));
     }
     recentFilesList.appendChild(li);
   }
@@ -288,7 +277,7 @@ btnPivot.addEventListener('click', () => {
 fileInput.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (file) {
-    await ingestFile(file);
+    await ingestInput(file, file.name);
     fileInput.value = '';
   }
 });
@@ -350,7 +339,7 @@ window.addEventListener('drop', async (e) => {
   dropOverlay.classList.add('hidden');
   const file = e.dataTransfer?.files?.[0];
   if (file) {
-    await ingestFile(file);
+    await ingestInput(file, file.name);
   }
 });
 
@@ -363,7 +352,7 @@ window.addEventListener('paste', async (e) => {
   const text = e.clipboardData?.getData('text/plain');
   if (text && text.trim()) {
     e.preventDefault();
-    await ingestText(text, 'clipboard_paste.txt');
+    await ingestInput(text, 'clipboard_paste.txt');
   }
 });
 
@@ -395,25 +384,7 @@ window.__gridPulseHandleBack = () => {
 };
 
 window.__gridPulseLoadNativeFile = async (fileName, base64Data) => {
-  const binary = atob(base64Data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const hash = await sha256Hex(bytes);
-  const parsed = await parseDatasetInput(bytes, fileName);
-  const isText = parsed.format !== 'xlsx';
-  const rawTextForSnapshot = isText && bytes.length < 480 * 1024
-    ? new TextDecoder('utf-8').decode(bytes)
-    : null;
-  app.loadDataset({
-    headers: parsed.headers,
-    rows: parsed.rows,
-    fileName,
-    fileHash: hash,
-    format: parsed.format,
-    rawTextForSnapshot,
-  });
+  await ingestInput(base64ToBytes(base64Data), fileName);
 };
 
 // Initial Bootstrap: restore last cached small snapshot if available
@@ -424,7 +395,7 @@ window.__gridPulseLoadNativeFile = async (fileName, base64Data) => {
     const snap = loadDatasetSnapshot(activeHash);
     if (snap && snap.text) {
       try {
-        await ingestText(snap.text, snap.fileName || 'restored.csv');
+        await ingestInput(snap.text, snap.fileName || 'restored.csv');
       } catch {
         // Ignore corrupt snapshot
       }

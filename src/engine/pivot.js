@@ -4,7 +4,7 @@
  * COUNT, SUM, AVG, MIN, MAX on a selected numeric column.
  */
 
-import { isNullishValue } from './schema.js';
+import { isNullishValue, isOrderableNumericType } from './schema.js';
 
 export function computePivot(columnStore, visibleIndices, options = {}) {
   const start = performance.now();
@@ -31,7 +31,7 @@ export function computePivot(columnStore, visibleIndices, options = {}) {
   const g1 = columnStore.get(groupCols[0]);
   const g2 = groupCols[1] ? columnStore.get(groupCols[1]) : null;
   const valVec = options.valueCol && columnStore.has(options.valueCol) ? columnStore.get(options.valueCol) : null;
-  const hasNumericVal = valVec && (valVec.type === 'INT' || valVec.type === 'FLOAT' || valVec.type === 'BOOLEAN' || valVec.type === 'ISO_DATE');
+  const hasNumericVal = valVec && isOrderableNumericType(valVec.type);
 
   const groups = new Map();
   let totalCount = 0;

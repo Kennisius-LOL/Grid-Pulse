@@ -4,7 +4,7 @@
  * sticky pinned-left columns, column resize drag, and inline cell editing.
  */
 
-import { isNullishValue } from '../engine/schema.js';
+import { isNullishValue, isNumericType } from '../engine/schema.js';
 
 export const ROW_HEIGHT = 30;
 export const BUFFER_ROWS = 10;
@@ -20,7 +20,7 @@ const TYPE_SHORT = {
 
 export function createGridController(app, { viewportEl, canvasEl, headerEl, bodyEl, onOpenColPopover }) {
   const rowPool = [];
-  let currentColsSignature = '';
+  let currentPoolColCount = -1;
   let cachedCols = [];
   let cachedWidths = [];
   let cachedPinnedLeftOffsets = [];
@@ -240,11 +240,10 @@ export function createGridController(app, { viewportEl, canvasEl, headerEl, body
   }
 
   function syncPoolStructure(neededRows) {
-    const sig = `${cachedCols.length}:${cachedWidths.join(',')}:${cachedPinnedLeftOffsets.join(',')}`;
-    if (sig !== currentColsSignature) {
+    if (cachedCols.length !== currentPoolColCount) {
       bodyEl.innerHTML = '';
       rowPool.length = 0;
-      currentColsSignature = sig;
+      currentPoolColCount = cachedCols.length;
     }
 
     while (rowPool.length < neededRows) {
@@ -310,7 +309,7 @@ export function createGridController(app, { viewportEl, canvasEl, headerEl, body
         const pinnedLeft = cachedPinnedLeftOffsets[c];
         const raw = vec.rawValues[sourceIdx];
         const isNull = isNullishValue(raw);
-        const isNumeric = vec.type === 'INT' || vec.type === 'FLOAT';
+        const isNumeric = isNumericType(vec.type);
         const isInvalid = vec.invalidMask[sourceIdx] === 1;
         const isActive = visIdx === activeRow && c === activeCol;
 

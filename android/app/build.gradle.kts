@@ -7,7 +7,7 @@ val syncWebAssets by tasks.registering(Sync::class) {
     val webRoot = file("${rootProject.projectDir}/..")
     val targetDir = file("${projectDir}/src/main/assets/www")
     from(webRoot) {
-        include("index.html", "styles.css", "src/**")
+        include("index.html", "styles/**", "src/**")
     }
     into(targetDir)
 }

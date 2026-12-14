@@ -3,7 +3,7 @@
  * Never mutates the underlying column vectors. Nulls always sort last.
  */
 
-import { isNullishValue } from './schema.js';
+import { isNullishValue, isOrderableNumericType } from './schema.js';
 
 export function sortRowIndices(indices, sortPipeline, columnStore) {
   const start = performance.now();
@@ -22,7 +22,7 @@ export function sortRowIndices(indices, sortPipeline, columnStore) {
     keys.push({
       vec,
       dir: spec.dir === 'DESC' ? -1 : 1,
-      isNumericLike: vec.type === 'INT' || vec.type === 'FLOAT' || vec.type === 'ISO_DATE' || vec.type === 'BOOLEAN',
+      isNumericLike: isOrderableNumericType(vec.type),
     });
   }
 

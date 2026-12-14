@@ -3,7 +3,7 @@
  */
 
 import { buildXlsx } from './xlsx.js';
-import { isNullishValue } from './schema.js';
+import { isNullishValue, isNumericType } from './schema.js';
 
 function escapeCsvCell(val) {
   if (val === null || val === undefined) return '';
@@ -60,7 +60,7 @@ export function materializeRows(columnStore, headers, rowIndices) {
       const raw = vec.rawValues[r];
       if (isNullishValue(raw)) {
         row[c] = null;
-      } else if ((vec.type === 'INT' || vec.type === 'FLOAT') && vec.invalidMask[r] === 0 && !Number.isNaN(vec.numValues[r])) {
+      } else if (isNumericType(vec.type) && vec.invalidMask[r] === 0 && !Number.isNaN(vec.numValues[r])) {
         row[c] = vec.numValues[r];
       } else if (vec.type === 'BOOLEAN' && vec.invalidMask[r] === 0 && !Number.isNaN(vec.numValues[r])) {
         row[c] = vec.numValues[r] === 1;

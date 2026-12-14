@@ -460,3 +460,22 @@ export function filterRows(query, columnStore, rowCount) {
     elapsedMs: performance.now() - start,
   };
 }
+
+export function formatFilterIdent(colName) {
+  return /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(colName) ? colName : `\`${colName.replace(/`/g, '\\`')}\``;
+}
+
+export function buildEqualsFilterExpr(colName, vec, value, isNull = false) {
+  const ident = formatFilterIdent(colName);
+  if (isNull || value === null || value === undefined) {
+    return `${ident} IS NULL`;
+  }
+  const strVal = String(value);
+  if (vec && (vec.type === 'INT' || vec.type === 'FLOAT') && /^-?\d+(\.\d+)?$/.test(strVal.trim())) {
+    return `${ident} == ${strVal.trim()}`;
+  }
+  if (vec && vec.type === 'BOOLEAN' && (strVal === 'true' || strVal === 'false')) {
+    return `${ident} == ${strVal}`;
+  }
+  return `${ident} == "${strVal.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}

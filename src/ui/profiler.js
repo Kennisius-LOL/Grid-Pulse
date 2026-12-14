@@ -5,19 +5,9 @@
  */
 
 import { profileColumn } from '../engine/profiler.js';
-import { COLUMN_TYPES } from '../engine/schema.js';
-
-function formatIdent(colName) {
-  return /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(colName) ? colName : `\`${colName.replace(/`/g, '\\`')}\``;
-}
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { COLUMN_TYPES, isContinuousType } from '../engine/schema.js';
+import { formatFilterIdent, buildEqualsFilterExpr } from '../engine/filter.js';
+import { escapeHtml } from './dom.js';
 
 function formatStat(val, type, isDelta = false) {
   if (val === null || val === undefined || (typeof val === 'number' && !Number.isFinite(val))) {
@@ -38,21 +28,6 @@ function formatStat(val, type, isDelta = false) {
     return val.toLocaleString('en-US', { maximumFractionDigits: 2 });
   }
   return String(val);
-}
-
-function buildFilterExpr(colName, vec, item) {
-  const ident = formatIdent(colName);
-  if (item.isNull) {
-    return `${ident} IS NULL`;
-  }
-  if ((vec.type === 'INT' || vec.type === 'FLOAT') && /^-?\d+(\.\d+)?$/.test(String(item.key).trim())) {
-    return `${ident} == ${String(item.key).trim()}`;
-  }
-  if (vec.type === 'BOOLEAN' && (item.key === 'true' || item.key === 'false')) {
-    return `${ident} == ${item.key}`;
-  }
-  const escaped = String(item.key).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-  return `${ident} == "${escaped}"`;
 }
 
 export function createProfilerController(app, { drawerEl, colNameEl, contentEl, closeBtn, onFilterApplied }) {
@@ -83,7 +58,7 @@ export function createProfilerController(app, { drawerEl, colNameEl, contentEl, 
       })
       .join('');
 
-    const isNumericLike = vec.type === 'INT' || vec.type === 'FLOAT' || vec.type === 'ISO_DATE';
+    const isNumericLike = isContinuousType(vec.type);
 
     let histHtml = '';
     if (isNumericLike && stats.histogram.length > 0) {
@@ -125,7 +100,7 @@ export function createProfilerController(app, { drawerEl, colNameEl, contentEl, 
           .map((item, idx) => {
             const pctStr = item.pct.toFixed(1);
             return `
-              <button type="button" class="freq-row" data-freq-idx="${idx}" title="Click to append filter: ${escapeHtml(buildFilterExpr(colName, vec, item))}">
+              <button type="button" class="freq-row" data-freq-idx="${idx}" title="Click to append filter: ${escapeHtml(buildEqualsFilterExpr(colName, vec, item.key, item.isNull))}">
                 <span class="freq-bar-bg" style="width:${pctStr}%"></span>
                 <span class="freq-label">${item.isNull ? '<em>NULL</em>' : escapeHtml(item.display)}</span>
                 <span class="freq-count">${item.count.toLocaleString('en-US')} (${pctStr}%)</span>
@@ -182,7 +157,7 @@ export function createProfilerController(app, { drawerEl, colNameEl, contentEl, 
         const idx = parseInt(btn.dataset.freqIdx, 10);
         const item = stats.topValues[idx];
         if (!item) return;
-        const expr = buildFilterExpr(colName, vec, item);
+        const expr = buildEqualsFilterExpr(colName, vec, item.key, item.isNull);
         app.appendFilterCondition(expr);
         onFilterApplied?.();
       });
@@ -193,7 +168,7 @@ export function createProfilerController(app, { drawerEl, colNameEl, contentEl, 
         const idx = parseInt(bar.dataset.binIdx, 10);
         const bin = stats.histogram[idx];
         if (!bin) return;
-        const ident = formatIdent(colName);
+        const ident = formatFilterIdent(colName);
         let expr;
         if (vec.type === 'ISO_DATE') {
           const d0 = formatStat(bin.x0, 'ISO_DATE');

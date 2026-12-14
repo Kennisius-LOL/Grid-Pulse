@@ -201,11 +201,21 @@ export function evictOldestSnapshots(storage = globalThis.localStorage, count = 
 }
 
 /**
- * Save small dataset snapshot strictly under 500 KB. Large datasets live in volatile memory only.
+ * Save small dataset snapshot strictly under 500 KB. Large or binary datasets live in volatile memory only.
  */
-export function saveDatasetSnapshot(hash, fileName, textPayload, storage = globalThis.localStorage) {
+export function saveDatasetSnapshot(hash, fileName, payload, storage = globalThis.localStorage) {
   const store = getStore(storage);
-  if (!store || typeof textPayload !== 'string') return false;
+  if (!store || !hash || payload === null || payload === undefined) return false;
+
+  let textPayload;
+  if (typeof payload === 'string') {
+    textPayload = payload;
+  } else if (payload instanceof Uint8Array) {
+    if (payload.byteLength >= MAX_SNAPSHOT_BYTES) return false;
+    textPayload = new TextDecoder('utf-8').decode(payload);
+  } else {
+    return false;
+  }
 
   const payloadObj = { fileName, text: textPayload, savedAt: Date.now() };
   const serialized = JSON.stringify(payloadObj);

@@ -2,7 +2,7 @@
  * Central Application State Manager for GRID-PULSE v1.0.
  */
 
-import { buildColumnStore, castColumn, updateCellValue } from './engine/schema.js';
+import { buildColumnStore, castColumn, updateCellValue, isNumericType } from './engine/schema.js';
 import { filterRows } from './engine/filter.js';
 import { sortRowIndices } from './engine/sort.js';
 import {
@@ -139,17 +139,19 @@ export function createAppState() {
     emit('view');
   }
 
-  function loadDataset({ headers, rows, fileName, fileHash, hash, format, rawTextForSnapshot = null }) {
-    const resolvedHash = fileHash || hash || '';
+  function loadDataset({ headers, rows, fileName, fileHash, format, snapshotPayload = null }) {
+    if (!fileHash) {
+      throw new Error('loadDataset requires a non-empty fileHash');
+    }
     state.fileName = fileName;
-    state.fileHash = resolvedHash;
+    state.fileHash = fileHash;
     state.format = format;
     state.headers = headers;
     state.rowCount = rows.length;
     state.selectedSourceRows.clear();
     state.undoStack = [];
 
-    const view = getViewState(state.workspace, resolvedHash);
+    const view = getViewState(state.workspace, fileHash);
     state.filterQuery = view.filterQuery;
     state.sortPipeline = view.sortPipeline.filter((s) => headers.includes(s.col));
     state.hiddenColumns = view.hiddenColumns.filter((c) => headers.includes(c));
@@ -162,10 +164,7 @@ export function createAppState() {
 
     // Default pivot suggestions
     const firstStr = headers.find((h) => state.columnStore.get(h)?.type === 'STRING') || headers[0] || '';
-    const firstNum = headers.find((h) => {
-      const t = state.columnStore.get(h)?.type;
-      return t === 'FLOAT' || t === 'INT';
-    }) || '';
+    const firstNum = headers.find((h) => isNumericType(state.columnStore.get(h)?.type)) || '';
     state.pivotConfig = {
       groupCols: firstStr ? [firstStr] : [],
       valueCol: firstNum,
@@ -178,14 +177,14 @@ export function createAppState() {
     state.profilerCol = getVisibleColumns()[0] || null;
 
     upsertRecentFile(state.workspace, {
-      hash: resolvedHash,
+      hash: fileHash,
       fileName,
       rowCount: rows.length,
       colCount: headers.length,
     });
 
-    state.snapshotSaved = rawTextForSnapshot
-      ? saveDatasetSnapshot(resolvedHash, fileName, rawTextForSnapshot)
+    state.snapshotSaved = snapshotPayload !== null
+      ? saveDatasetSnapshot(fileHash, fileName, snapshotPayload)
       : false;
 
     recomputeView({ resetCursor: true });

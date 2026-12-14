@@ -3,23 +3,14 @@
  */
 
 import { computePivot } from '../engine/pivot.js';
+import { isAggregatableType } from '../engine/schema.js';
+import { buildEqualsFilterExpr } from '../engine/filter.js';
 import { buildCsv, triggerDownload } from '../engine/exporter.js';
-
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from './dom.js';
 
 function formatNum(val) {
   if (val === null || val === undefined || !Number.isFinite(val)) return 'N/A';
   return val.toLocaleString('en-US', { maximumFractionDigits: 2 });
-}
-
-function formatIdent(colName) {
-  return /^[A-Za-z_][A-Za-z0-9_.-]*$/.test(colName) ? colName : `\`${colName.replace(/`/g, '\\`')}\``;
 }
 
 export function createPivotController(app, {
@@ -49,10 +40,7 @@ export function createPivotController(app, {
         .map((h) => `<option value="${escapeHtml(h)}" ${cfg.groupCols[1] === h ? 'selected' : ''}>${escapeHtml(h)}</option>`)
         .join('');
 
-    const numCols = headers.filter((h) => {
-      const t = app.state.columnStore.get(h)?.type;
-      return t === 'INT' || t === 'FLOAT' || t === 'BOOLEAN';
-    });
+    const numCols = headers.filter((h) => isAggregatableType(app.state.columnStore.get(h)?.type));
 
     valueSel.innerHTML =
       `<option value="">— COUNT ONLY —</option>` +
@@ -156,13 +144,7 @@ export function createPivotController(app, {
         if (!row) return;
         const clauses = result.groupCols.map((col, i) => {
           const val = row.keys[i];
-          const ident = formatIdent(col);
-          if (val === null) return `${ident} IS NULL`;
-          const vec = app.state.columnStore.get(col);
-          if (vec && (vec.type === 'INT' || vec.type === 'FLOAT')) {
-            return `${ident} == ${val}`;
-          }
-          return `${ident} == "${String(val).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+          return buildEqualsFilterExpr(col, app.state.columnStore.get(col), val, val === null);
         });
         app.appendFilterCondition(clauses.join(' && '));
         onFilterApplied?.();

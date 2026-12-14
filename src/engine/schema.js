@@ -6,6 +6,12 @@
 
 export const COLUMN_TYPES = ['INT', 'FLOAT', 'BOOLEAN', 'ISO_DATE', 'STRING'];
 
+export const isNumericType = (type) => type === 'INT' || type === 'FLOAT';
+export const isContinuousType = (type) => type === 'INT' || type === 'FLOAT' || type === 'ISO_DATE';
+export const isOrderableNumericType = (type) =>
+  type === 'INT' || type === 'FLOAT' || type === 'ISO_DATE' || type === 'BOOLEAN';
+export const isAggregatableType = (type) => type === 'INT' || type === 'FLOAT' || type === 'BOOLEAN';
+
 const INT_RE = /^[+-]?\d+$/;
 const FLOAT_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;

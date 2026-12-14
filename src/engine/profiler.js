@@ -5,7 +5,7 @@
  * Safe against all-null columns, 0-row views, and min === max (no NaN / div-by-zero).
  */
 
-import { isNullishValue } from './schema.js';
+import { isNullishValue, isContinuousType } from './schema.js';
 
 function quantile(sortedArr, q) {
   const n = sortedArr.length;
@@ -25,7 +25,7 @@ function quantile(sortedArr, q) {
  */
 export function profileColumn(vector, visibleIndices) {
   const totalCount = visibleIndices.length;
-  const isNumeric = vector.type === 'INT' || vector.type === 'FLOAT' || vector.type === 'ISO_DATE';
+  const isNumeric = isContinuousType(vector.type);
   const isBool = vector.type === 'BOOLEAN';
 
   let nullCount = 0;
